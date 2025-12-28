@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <style>
+      body {
+        margin: 0;
+        background: #000;
+      }
+      .container {
+        position: relative;
+        width: 100%;
+        height: 0;
+        padding-bottom: 56.25%;
+      }
+      .video {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="video" id="player" />
+    </div>
+
+    <script>
+      // Get video ID from URL parameter
+      const urlParams = new URLSearchParams(window.location.search);
+      const videoId = urlParams.get('videoId');
+
+      if (!videoId) {
+        document.body.innerHTML = '<p style="color: white; padding: 20px;">No video ID provided</p>';
+      } else {
+        var tag = document.createElement('script');
+        tag.src = "https://www.youtube.com/iframe_api";
+        var firstScriptTag = document.getElementsByTagName('script')[0];
+        firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+
+        var player;
+
+        function onYouTubeIframeAPIReady() {
+          player = new YT.Player('player', {
+            width: '1000',
+            height: '1000',
+            videoId: videoId,
+            playerVars: {
+              rel: 0,
+              playsinline: 1,
+              controls: 0,
+              fs: 1,
+              modestbranding: 1,
+              iv_load_policy: 3,
+            },
+            events: {
+              'onReady': onPlayerReady,
+              'onStateChange': onPlayerStateChange,
+              'onError': onPlayerError,
+              'onPlaybackQualityChange': onPlaybackQualityChange,
+              'onPlaybackRateChange': onPlaybackRateChange,
+            }
+          });
+        }
+
+        function onPlayerError(event) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({eventType: 'playerError', data: event.data}))
+        }
+
+        function onPlaybackRateChange(event) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({eventType: 'playbackRateChange', data: event.data}))
+        }
+
+        function onPlaybackQualityChange(event) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({eventType: 'playerQualityChange', data: event.data}))
+        }
+
+        function onPlayerReady(event) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({eventType: 'playerReady'}))
+
+          // Start sending time updates
+          setInterval(function() {
+            if (player && player.getCurrentTime) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                eventType: 'updateCurrentTime',
+                data: player.getCurrentTime()
+              }));
+            }
+          }, 500);
+
+          // Send duration
+          if (player && player.getDuration) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({
+              eventType: 'updateDuration',
+              data: player.getDuration()
+            }));
+          }
+        }
+
+        function onPlayerStateChange(event) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({eventType: 'playerStateChange', data: event.data}))
+        }
+
+        // Listen for commands from React Native (JSON format with eventName)
+        window.addEventListener('message', function (event) {
+          var data = event.data;
+
+          try {
+            var parsedData = JSON.parse(data);
+
+            switch (parsedData.eventName) {
+              case 'playVideo':
+                player.playVideo();
+                break;
+
+              case 'pauseVideo':
+                player.pauseVideo();
+                break;
+
+              case 'seekTo':
+                if (parsedData.seconds !== undefined) {
+                  player.seekTo(parsedData.seconds, true);
+                }
+                break;
+
+              case 'setPlaybackRate':
+                if (parsedData.rate !== undefined) {
+                  player.setPlaybackRate(parsedData.rate);
+                }
+                break;
+
+              case 'muteVideo':
+                player.mute();
+                break;
+
+              case 'unMuteVideo':
+                player.unMute();
+                break;
+            }
+          } catch (error) {
+            // Ignore non-JSON messages
+          }
+        });
+      }
+    </script>
+  </body>
+</html>
